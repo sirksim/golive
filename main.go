@@ -4,22 +4,47 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/fsnotify/fsnotify"
 )
 
+var reloadChan = make(chan bool)
+var injectedScript = "<script src='sse.js'></script>"
+
 func handle(writer http.ResponseWriter, request *http.Request) {
 	switch request.Method {
 	case "GET":
 		path := request.URL
+		fileName := strings.TrimPrefix(path.Path, "/")
 		if path.Path == "/" {
-			fmt.Println("Serving ", "index.html")
-			http.ServeFile(writer, request, "index.html")
+			fileName = "index.html"
+		}
+		_, err := os.Stat(fileName)
+		if os.IsNotExist(err) {
+			fmt.Println("404 Not Found:", fileName)
+			http.NotFound(writer, request)
 			return
 		}
-		file_name := strings.TrimPrefix(path.Path, "/")
-		fmt.Println("Serving ", file_name)
+		if strings.HasSuffix(fileName, ".html") {
+			content, err := os.ReadFile(fileName)
+			if err != nil {
+				http.Error(writer, "Error reading file", http.StatusInternalServerError)
+			}
+			htmlString := string(content)
+			if strings.Contains(htmlString, "</body>") {
+				htmlString = strings.Replace(htmlString, "</body>", injectedScript+"</body>", 1)
+			} else {
+				htmlString += injectedScript
+			}
+			writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+			writer.Write([]byte(htmlString))
+			fmt.Println("Serving (with live-reload):", fileName)
+			return
+		}
+		http.ServeFile(writer, request, fileName)
+		fmt.Println("Serving ", fileName)
 	case "POST":
 		break
 	}
@@ -45,8 +70,11 @@ func watchDir(path string) {
 			if !ok {
 				return
 			}
-			// reload the browser page
 			log.Println("reloading browser: ", event)
+			select {
+			case reloadChan <- true:
+			default:
+			}
 		case err, ok := <-watcher.Errors:
 			if !ok {
 				return
@@ -57,10 +85,36 @@ func watchDir(path string) {
 
 }
 
+func goliveHandle(writer http.ResponseWriter, request *http.Request) {
+
+	writer.Header().Set("Content-Type", "text/event-stream")
+	writer.Header().Set("Cache-Control", "no-cache")
+	writer.Header().Set("Connection", "keep-alive")
+
+	flusher, ok := writer.(http.Flusher)
+	if !ok {
+		http.Error(writer, "Streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+
+	for {
+		select {
+		case <-reloadChan:
+			fmt.Fprintf(writer, "data: reload\n\n")
+			flusher.Flush()
+
+		case <-request.Context().Done():
+			log.Println("Browser disconnected from live-reload")
+			return
+		}
+	}
+}
+
 func main() {
 
 	go watchDir(".")
 	http.HandleFunc("/", handle)
+	http.HandleFunc("/live-reload", goliveHandle)
 	go func() {
 
 		fmt.Println("Listenning on http://localhost:8080")
