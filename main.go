@@ -24,7 +24,25 @@ func handle(writer http.ResponseWriter, request *http.Request) {
 		_, err := os.Stat(fileName)
 		if os.IsNotExist(err) {
 			fmt.Println("404 Not Found:", fileName)
-			http.NotFound(writer, request)
+			writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+			custom404 := fmt.Sprintf(`
+				<!DOCTYPE html>
+				<html lang="en">
+				<head>
+					<title>404 Not Found</title>
+					<style>
+						body { font-family: system-ui, sans-serif; text-align: center; padding-top: 20vh; }
+					</style>
+				</head>
+				<body>
+					<h2>404 - File Not Found</h2>
+					<p>Looking for <code>%s</code>...</p>
+					<p><em>(Live Server is watching. Create the file to auto-refresh!)</em></p>
+					%s
+				</body>
+				</html>
+			`, fileName, injectedScript)
+			writer.Write([]byte(custom404))
 			return
 		}
 		if strings.HasSuffix(fileName, ".html") {
