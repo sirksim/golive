@@ -38,10 +38,12 @@ func handle(writer http.ResponseWriter, request *http.Request) {
 					<h2>404 - File Not Found</h2>
 					<p>Looking for <code>%s</code>...</p>
 					<p><em>(Live Server is watching. Create the file to auto-refresh!)</em></p>
+					<p><a href="/">Go home</a></p>
 					%s
 				</body>
 				</html>
 			`, fileName, injectedScript)
+			writer.WriteHeader(http.StatusNotFound)
 			writer.Write([]byte(custom404))
 			return
 		}
@@ -64,12 +66,12 @@ func handle(writer http.ResponseWriter, request *http.Request) {
 		http.ServeFile(writer, request, fileName)
 		fmt.Println("Serving ", fileName)
 	case "POST":
-		break
+		http.Error(writer, "Method not allowed", http.StatusMethodNotAllowed)
 	}
 }
 
 func watchDir(path string) {
-	fmt.Println("File watcher is active and listenning......")
+	fmt.Println("File watcher is active and listening......")
 
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -135,7 +137,7 @@ func main() {
 	http.HandleFunc("/live-reload", goliveHandle)
 	go func() {
 
-		fmt.Println("Listenning on http://localhost:8080")
+		fmt.Println("Listening on http://localhost:8080")
 		err := http.ListenAndServe(":8080", nil)
 		if err != nil {
 			log.Fatal(err)

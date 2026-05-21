@@ -1,0 +1,4 @@
+bin/
+golive.exe
+*.log
+.DS_Store
