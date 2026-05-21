@@ -6,7 +6,7 @@ A small Go static-file development server with browser live reload via Server-Se
 
 - Serves static files from the current directory.
 - Maps `/` to `index.html`.
-- Injects a small live-reload script into served HTML files.
+- Injects an embedded live-reload script into served HTML files.
 - Watches the current directory for file changes.
 - Notifies connected browsers through Server-Sent Events.
 - Shows a custom live-reloading 404 page for missing files.
@@ -66,16 +66,12 @@ http://localhost:8080
 
 ## Development
 
-The browser-side live-reload client is written in TypeScript:
+The browser-side live-reload client is embedded into the Go binary and served from:
 
 ```txt
-sse.ts
+/__golive/sse.js
 ```
 
-and compiled to:
+That means the built executable does not need a separate `sse.js` file next to it at runtime.
 
-```txt
-sse.js
-```
-
-The Go server injects `sse.js` into HTML pages before serving them.
+The `sse.ts` and `sse.js` files in the repository are kept as development/reference sources for the embedded client behavior.

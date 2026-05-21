@@ -11,12 +11,35 @@ import (
 )
 
 var reloadChan = make(chan bool)
-var injectedScript = "<script src='sse.js'></script>"
+var injectedScript = "<script src='/__golive/sse.js'></script>"
+
+const liveReloadScript = `if ("EventSource" in window) {
+  const evtSource = new EventSource("/live-reload");
+
+  evtSource.addEventListener("message", (e) => {
+    if (e.data === "reload") {
+      console.log("reloading page");
+      evtSource.close();
+      window.location.reload();
+    }
+  });
+
+  evtSource.addEventListener("error", (e) => {
+    console.error(e);
+  });
+}
+`
 
 func handle(writer http.ResponseWriter, request *http.Request) {
 	switch request.Method {
 	case "GET":
 		path := request.URL
+		if path.Path == "/__golive/sse.js" {
+			writer.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+			writer.Header().Set("Cache-Control", "no-cache")
+			writer.Write([]byte(liveReloadScript))
+			return
+		}
 		fileName := strings.TrimPrefix(path.Path, "/")
 		if path.Path == "/" {
 			fileName = "index.html"
@@ -51,6 +74,7 @@ func handle(writer http.ResponseWriter, request *http.Request) {
 			content, err := os.ReadFile(fileName)
 			if err != nil {
 				http.Error(writer, "Error reading file", http.StatusInternalServerError)
+				return
 			}
 			htmlString := string(content)
 			if strings.Contains(htmlString, "</body>") {
